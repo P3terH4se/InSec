@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# STAGE 3 — Baseline: Client verbindet sich per WPA3-SAE mit dem legitimen AP
+# STAGE 3 — Baseline: Client connects via WPA3-SAE to the legitimate AP
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root
 
 banner "STAGE 3 — Baseline (Akt 2, Teil 1): Client verbindet per WPA3-SAE"
 
-# evtl. alten Client beenden
+# Terminate any old client instance
 pkill -f "wpa_supplicant.*-i *$IF_CLI" 2>/dev/null || true
 sleep 1
 

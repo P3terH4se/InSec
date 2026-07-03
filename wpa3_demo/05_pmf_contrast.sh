@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 5 — Verteidigung (Akt 3): derselbe Angriff gegen einen PMF-Client
+# STAGE 5 — Defense (Act 3): the same attack against a PMF client
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 1 — mac80211_hwsim laden, Namespaces bauen, Radios verteilen
+# STAGE 1 — Load mac80211_hwsim, build namespaces, distribute radios
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root
@@ -9,8 +9,8 @@ banner "STAGE 1 — Simulations-Labor aufbauen (SIMULATION, kein echtes Funk)"
 mkdir -p "$RUN_DIR"
 rfkill unblock all 2>/dev/null || true
 
-# Dienste stoppen, die die virtuellen Radios sonst "kapern" wuerden.
-# Auf einer isolierten Lab-Maschine unproblematisch.
+# Stop services that would otherwise "hijack" the virtual radios.
+# Unproblematic on an isolated lab machine.
 echo "[*] Stoppe NetworkManager (falls aktiv) ..."
 systemctl stop NetworkManager 2>/dev/null || true
 
@@ -27,12 +27,12 @@ if [[ ${#PHYS[@]} -lt 5 ]]; then
 fi
 echo "[*] Gefundene hwsim-phys: ${PHYS[*]}"
 
-# Namespaces anlegen
+# Create namespaces
 for ns in "$NS_TGT" "$NS_ROGUE" "$NS_CLI" "$NS_ATK"; do
   ip netns add "$ns" 2>/dev/null || true
 done
 
-# Radios den Namespaces zuweisen (2x fuer den Angreifer: zwei Monitore)
+# Assign radios to the namespaces (2x for the attacker: two monitors)
 echo "[*] Verteile Radios auf Namespaces ..."
 iw phy "${PHYS[0]}" set netns name "$NS_TGT"
 iw phy "${PHYS[1]}" set netns name "$NS_ROGUE"
@@ -41,7 +41,7 @@ iw phy "${PHYS[3]}" set netns name "$NS_ATK"
 iw phy "${PHYS[4]}" set netns name "$NS_ATK"
 sleep 1
 
-# Einzel-Interface in einem NS umbenennen
+# Rename a single interface within a namespace
 rename_single(){
   local ns="$1" new="$2" cur
   cur="$(first_wlan_in_ns "$ns")"
@@ -54,7 +54,7 @@ rename_single "$NS_TGT"   "$IF_TGT"
 rename_single "$NS_ROGUE" "$IF_ROGUE"
 rename_single "$NS_CLI"   "$IF_CLI"
 
-# Angreifer-NS hat ZWEI wlan-Interfaces -> beide umbenennen
+# Attacker namespace has TWO wlan interfaces -> rename both
 echo "[*] Richte zwei Monitor-Interfaces beim Angreifer ein ..."
 mapfile -t AIF < <(ip netns exec "$NS_ATK" sh -c 'ls /sys/class/net | grep -E "^wlan" | sort -V')
 if [[ ${#AIF[@]} -lt 2 ]]; then
@@ -66,10 +66,10 @@ ip netns exec "$NS_ATK" ip link set "${AIF[0]}" name "$IF_MON1"
 ip netns exec "$NS_ATK" ip link set "${AIF[1]}" down
 ip netns exec "$NS_ATK" ip link set "${AIF[1]}" name "$IF_MON2"
 
-# Regulatory Domain (fuer 2.4 GHz Kanaele 1/6 unkritisch)
+# Regulatory domain (uncritical for 2.4 GHz channels 1/6)
 iw reg set "$COUNTRY" 2>/dev/null || true
 
-# Monitore aktivieren und auf die richtigen Kanaele setzen
+# Activate monitors and set them to the correct channels
 echo "[*] Aktiviere Monitor 1 (Kanal $CH_TARGET) und Monitor 2 (Kanal $CH_ROGUE) ..."
 ip netns exec "$NS_ATK" iw dev "$IF_MON1" set type monitor
 ip netns exec "$NS_ATK" ip link set "$IF_MON1" up

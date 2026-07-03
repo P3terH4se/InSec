@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 6 — Passive Auswertung (Akt 1) + Downgrade-Beweis aus den Mitschnitten
+# STAGE 6 — Passive analysis (Act 1) + downgrade proof from the captures
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 

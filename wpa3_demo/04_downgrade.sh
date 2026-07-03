@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 4 — Downgrade (Akt 2, Teil 2): gefaelschte Deauths -> Client auf WPA2
+# STAGE 4 — Downgrade (Act 2, Part 2): forged deauths -> client onto WPA2
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root
@@ -26,12 +26,12 @@ client_status
 echo
 
 # ----------------------------------------------------------------------------
-# HINWEIS ZUR EHRLICHKEIT DER SIMULATION:
-# Reines mac80211_hwsim modelliert KEINE Signalstaerke/Pfadverluste. Deshalb
-# waehlt der Client nach dem Deauth nicht automatisch "den staerkeren" Rogue-AP.
-# Wir stossen das Roaming zum Rogue-BSSID daher deterministisch an, um das
-# ERGEBNIS (die heruntergestufte WPA2-Assoziation + 4-Way-Handshake) zu zeigen.
-# Die signalstaerke-getriebene Variante ist Layer 2 (wmediumd, siehe README).
+# NOTE ON THE HONESTY OF THE SIMULATION:
+# Plain mac80211_hwsim does NOT model signal strength/path loss. Therefore the
+# client does not automatically pick "the stronger" rogue AP after the deauth.
+# We therefore trigger the roaming to the rogue BSSID deterministically to show
+# the RESULT (the downgraded WPA2 association + 4-way handshake).
+# The signal-strength-driven variant is Layer 2 (wmediumd, see README).
 # ----------------------------------------------------------------------------
 echo "[*] Loese Neu-Scan aus und erzwinge Roaming zum Rogue-AP (WPA2) ..."
 ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" scan >/dev/null 2>&1 || true

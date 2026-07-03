@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 99 — Alles sauber abbauen
+# STAGE 99 — Tear everything down cleanly
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root

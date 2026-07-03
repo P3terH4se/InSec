@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 0 — Voraussetzungen pruefen (aendert nichts am System)
+# STAGE 0 — Check prerequisites (does not change anything on the system)
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
