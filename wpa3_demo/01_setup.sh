@@ -4,28 +4,28 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 need_root
 
-banner "STAGE 1 — Simulations-Labor aufbauen (SIMULATION, kein echtes Funk)"
+banner "STAGE 1 — Build the simulation lab (SIMULATION, no real radio)"
 
 mkdir -p "$RUN_DIR"
 rfkill unblock all 2>/dev/null || true
 
 # Stop services that would otherwise "hijack" the virtual radios.
 # Unproblematic on an isolated lab machine.
-echo "[*] Stoppe NetworkManager (falls aktiv) ..."
+echo "[*] Stopping NetworkManager (if active) ..."
 systemctl stop NetworkManager 2>/dev/null || true
 
-echo "[*] Lade mac80211_hwsim neu ($NUM_RADIOS virtuelle Radios) ..."
+echo "[*] Reloading mac80211_hwsim ($NUM_RADIOS virtual radios) ..."
 modprobe -r mac80211_hwsim 2>/dev/null || true
 modprobe mac80211_hwsim radios="$NUM_RADIOS"
 sleep 1
 
 mapfile -t PHYS < <(hwsim_phys)
 if [[ ${#PHYS[@]} -lt 5 ]]; then
-  echo "[!] Erwartet >= 5 hwsim-phys, gefunden: ${#PHYS[@]} (${PHYS[*]:-keine})"
-  echo "    Tipp: laeuft evtl. noch eine alte Instanz? -> ./99_teardown.sh"
+  echo "[!] Expected >= 5 hwsim phys, found: ${#PHYS[@]} (${PHYS[*]:-none})"
+  echo "    Tip: is an old instance perhaps still running? -> ./99_teardown.sh"
   exit 1
 fi
-echo "[*] Gefundene hwsim-phys: ${PHYS[*]}"
+echo "[*] Found hwsim phys: ${PHYS[*]}"
 
 # Create namespaces
 for ns in "$NS_TGT" "$NS_ROGUE" "$NS_CLI" "$NS_ATK"; do
@@ -33,7 +33,7 @@ for ns in "$NS_TGT" "$NS_ROGUE" "$NS_CLI" "$NS_ATK"; do
 done
 
 # Assign radios to the namespaces (2x for the attacker: two monitors)
-echo "[*] Verteile Radios auf Namespaces ..."
+echo "[*] Distributing radios across namespaces ..."
 iw phy "${PHYS[0]}" set netns name "$NS_TGT"
 iw phy "${PHYS[1]}" set netns name "$NS_ROGUE"
 iw phy "${PHYS[2]}" set netns name "$NS_CLI"
@@ -45,7 +45,7 @@ sleep 1
 rename_single(){
   local ns="$1" new="$2" cur
   cur="$(first_wlan_in_ns "$ns")"
-  [[ -n "$cur" ]] || { echo "[!] Kein wlan* in $ns gefunden"; exit 1; }
+  [[ -n "$cur" ]] || { echo "[!] No wlan* found in $ns"; exit 1; }
   ip netns exec "$ns" ip link set "$cur" down
   ip netns exec "$ns" ip link set "$cur" name "$new"
 }
@@ -55,10 +55,10 @@ rename_single "$NS_ROGUE" "$IF_ROGUE"
 rename_single "$NS_CLI"   "$IF_CLI"
 
 # Attacker namespace has TWO wlan interfaces -> rename both
-echo "[*] Richte zwei Monitor-Interfaces beim Angreifer ein ..."
+echo "[*] Setting up two monitor interfaces on the attacker ..."
 mapfile -t AIF < <(ip netns exec "$NS_ATK" sh -c 'ls /sys/class/net | grep -E "^wlan" | sort -V')
 if [[ ${#AIF[@]} -lt 2 ]]; then
-  echo "[!] Erwartet 2 Interfaces im Angreifer-NS, gefunden: ${#AIF[@]}"
+  echo "[!] Expected 2 interfaces in the attacker namespace, found: ${#AIF[@]}"
   exit 1
 fi
 ip netns exec "$NS_ATK" ip link set "${AIF[0]}" down
@@ -70,7 +70,7 @@ ip netns exec "$NS_ATK" ip link set "${AIF[1]}" name "$IF_MON2"
 iw reg set "$COUNTRY" 2>/dev/null || true
 
 # Activate monitors and set them to the correct channels
-echo "[*] Aktiviere Monitor 1 (Kanal $CH_TARGET) und Monitor 2 (Kanal $CH_ROGUE) ..."
+echo "[*] Activating monitor 1 (channel $CH_TARGET) and monitor 2 (channel $CH_ROGUE) ..."
 ip netns exec "$NS_ATK" iw dev "$IF_MON1" set type monitor
 ip netns exec "$NS_ATK" ip link set "$IF_MON1" up
 ip netns exec "$NS_ATK" iw dev "$IF_MON1" set channel "$CH_TARGET"
@@ -80,11 +80,11 @@ ip netns exec "$NS_ATK" ip link set "$IF_MON2" up
 ip netns exec "$NS_ATK" iw dev "$IF_MON2" set channel "$CH_ROGUE"
 
 echo
-echo "[+] Labor steht:"
-echo "    $NS_TGT/$IF_TGT      -> legitimer Transition-AP (Kanal $CH_TARGET)"
-echo "    $NS_ROGUE/$IF_ROGUE  -> Rogue-AP nur WPA2 (Kanal $CH_ROGUE)"
-echo "    $NS_CLI/$IF_CLI      -> Test-Client"
-echo "    $NS_ATK/$IF_MON1     -> Monitor+Injection (Kanal $CH_TARGET)"
-echo "    $NS_ATK/$IF_MON2     -> Monitor (Kanal $CH_ROGUE)"
+echo "[+] Lab is up:"
+echo "    $NS_TGT/$IF_TGT      -> legitimate transition AP (channel $CH_TARGET)"
+echo "    $NS_ROGUE/$IF_ROGUE  -> rogue AP, WPA2 only (channel $CH_ROGUE)"
+echo "    $NS_CLI/$IF_CLI      -> test client"
+echo "    $NS_ATK/$IF_MON1     -> monitor+injection (channel $CH_TARGET)"
+echo "    $NS_ATK/$IF_MON2     -> monitor (channel $CH_ROGUE)"
 echo
-echo "    Weiter mit: sudo ./02_start_aps.sh"
+echo "    Continue with: sudo ./02_start_aps.sh"
