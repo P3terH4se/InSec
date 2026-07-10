@@ -36,33 +36,47 @@ echo
 # HINWEIS ZUR EHRLICHKEIT DER SIMULATION:
 # Reines mac80211_hwsim modelliert KEINE Signalstaerke/Pfadverluste (beide APs
 # erscheinen im Scan gleich "laut", z.B. -30 dBm). Deshalb waehlt der Client
-# nach dem Deauth nicht automatisch "den staerkeren" Rogue-AP -- und ein reines
-# 'wpa_cli roam' driftet unter derselben SSID zum sichereren SAE-BSSID zurueck.
-# Wir erzwingen das Roaming daher deterministisch: Ziel-BSSID temporaer sperren
-# (bssid_ignore) + Rogue-BSSID am Netzwerk pinnen (set_network bssid) + reassociate.
-# So bleibt nur die WPA2-Tuer des Rogue -> wir zeigen das ERGEBNIS (WPA2-Assoziation
-# + 4-Way-Handshake). Die signalstaerke-getriebene Variante ist Layer 2 (wmediumd,
-# siehe README) -- dort wird dieser erzwungene Roam unnoetig.
+# nach dem Deauth nicht automatisch "den staerkeren" Rogue-AP.
+#
+# In der Praxis reicht ein reines 'bssid_ignore' + BSSID-Pin bei diesem DUALEN
+# Client (key_mgmt=SAE WPA-PSK) NICHT: der Supplicant bevorzugt weiter das
+# SAE-BSSID und der Ignore-Eintrag laeuft nach kurzer Zeit ab -> der Client
+# bleibt per SAE am Ziel-AP haengen (in Tests reproduzierbar beobachtet).
+#
+# Zuverlaessig ist stattdessen: das Client-Profil fuer die Dauer des Downgrades
+# temporaer auf REINES WPA-PSK stellen (key_mgmt WPA-PSK). Dann kann der Client
+# am Ziel-AP gar nicht mehr per SAE andocken und nimmt die WPA2-Tuer des Rogue.
+# Das ist verteidigungslogisch ehrlich: der duale Client AKZEPTIERT WPA2 -> genau
+# das ist das Downgrade. In der echten Welt triebe ein staerkeres Rogue-Signal
+# dieses Roaming (Layer 2 / wmediumd, siehe README); hier erzwingen wir das
+# ERGEBNIS (WPA2-Assoziation + 4-Way-Handshake) deterministisch.
+# Am Ende wird das Profil wieder auf SAE WPA-PSK zurueckgesetzt (saubere Baseline).
 # ----------------------------------------------------------------------------
 NETID=$(ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" list_networks 2>/dev/null \
         | awk 'NR>1 && $2=="'"$SSID"'"{print $1; exit}')
 [[ -n "${NETID:-}" ]] || NETID=0
 echo "[*] Verwende Netzwerk-ID $NETID fuer SSID '$SSID'."
 
-echo "[*] Sperre Ziel-BSSID ($TGT_BSSID) und pinne Rogue-BSSID ($ROGUE_BSSID) ..."
-# 'bssid_ignore' heisst in aelteren wpa_supplicant-Versionen 'blacklist'.
-ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" bssid_ignore "$TGT_BSSID" >/dev/null 2>&1 \
-  || ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" blacklist "$TGT_BSSID" >/dev/null 2>&1 || true
+echo "[*] Frischer Scan, damit der Rogue-BSSID im Cache des Clients steht ..."
+ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" scan >/dev/null 2>&1 || true
+sleep 3
+
+echo "[*] Stelle Client-Profil temporaer auf REINES WPA2-PSK + pinne Rogue-BSSID ..."
+ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" key_mgmt WPA-PSK >/dev/null 2>&1 || true
+ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" ieee80211w 1 >/dev/null 2>&1 || true
 ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" bssid "$ROGUE_BSSID" >/dev/null 2>&1 || true
 
 echo "[*] Erzwinge Neu-Assoziation zum Rogue-AP (WPA2) ..."
 ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" reassociate >/dev/null 2>&1 || true
 
 echo "[*] Warte auf (Wieder-)Assoziation am Rogue-BSSID ..."
-for i in $(seq 1 15); do
+for i in $(seq 1 20); do
   state=$(ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" status 2>/dev/null | sed -n 's/^wpa_state=//p')
   cur=$(ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" status 2>/dev/null | sed -n 's/^bssid=//p')
   [[ "$state" == "COMPLETED" && "${cur,,}" == "${ROGUE_BSSID,,}" ]] && break
+  # Falls er noch scannt/haengt: Reassociation nachtreten
+  [[ "$state" == "SCANNING" || "$state" == "DISCONNECTED" ]] && \
+    ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" reassociate >/dev/null 2>&1 || true
   sleep 1
 done
 
@@ -84,10 +98,13 @@ fi
 echo
 
 # ----------------------------------------------------------------------------
-# Aufraeumen: Ziel-BSSID wieder freigeben und den BSSID-Pin loesen, damit der
-# naechste Stage (05_pmf_contrast.sh) mit normalem Baseline-Verhalten startet.
+# Aufraeumen: Client-Profil wieder auf DUAL (SAE WPA-PSK) stellen und BSSID-Pin
+# loesen, damit der naechste Stage (05_pmf_contrast.sh) sauber bei der Baseline
+# startet. WICHTIG: ohne dieses Zuruecksetzen bliebe der Client reines WPA2.
 # ----------------------------------------------------------------------------
-echo "[*] Loese BSSID-Pin und Ziel-BSSID-Sperre wieder (fuer sauberen Start von Stage 5) ..."
+echo "[*] Setze Client-Profil zurueck auf dual (SAE WPA-PSK) und loese BSSID-Pin ..."
+ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" key_mgmt SAE WPA-PSK >/dev/null 2>&1 || true
+ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" ieee80211w 1 >/dev/null 2>&1 || true
 ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" set_network "$NETID" bssid "00:00:00:00:00:00" >/dev/null 2>&1 || true
 ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" bssid_ignore clear >/dev/null 2>&1 \
   || ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" blacklist clear >/dev/null 2>&1 || true
