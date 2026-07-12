@@ -39,7 +39,7 @@ export CAP_CH6="${RUN_DIR}/capture_ch${CH_ROGUE}.pcapng"
 export DEMO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ---- Helfer -----------------------------------------------------------------
-need_root(){ [[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "[!] Bitte als root ausfuehren (sudo)."; exit 1; }; }
+need_root(){ [[ ${EUID:-$(id -u)} -eq 0 ]] || { echo "[!] Please run as root (sudo)."; exit 1; }; }
 
 have(){ command -v "$1" >/dev/null 2>&1; }
 
@@ -69,5 +69,5 @@ mac_in_ns(){ ip netns exec "$1" cat "/sys/class/net/$2/address" 2>/dev/null; }
 # Status eines wpa_supplicant-Clients (key_mgmt / bssid / wpa_state)
 client_status(){
   ip netns exec "$NS_CLI" wpa_cli -i "$IF_CLI" status 2>/dev/null \
-    | grep -E '^(wpa_state|bssid|key_mgmt|ssid)=' || echo "(kein Status)"
+    | grep -E '^(wpa_state|bssid|key_mgmt|ssid)=' || echo "(no status)"
 }
