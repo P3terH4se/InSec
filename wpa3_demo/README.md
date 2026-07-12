@@ -25,6 +25,7 @@ cybersecurity group project. Runs on **a single** isolated Linux machine
 | **2 — Attack** | Deauth -> client loses WPA3, associates over WPA2, 4-way handshake is captured | mechanism full; signal-driven roaming see below |
 | **3 — Defense** | Deauth against a SAE+PMF client is ignored | PMF protection full |
 | **3 — Defense** | OS downgrade caching on real devices (iPhone/Android "remembers WPA3") | NO — only with real hardware (e.g. 1x ALFA/AR9271 adapter) |
+| **2 — Impact** | MITM once on WPA2: attacker sits inline, reads client's plaintext (HTTP) | full (L3 data plane via namespaces/veth, stage 7) |
 
 **Two honest limitations:**
 
@@ -60,11 +61,25 @@ sudo ./03_baseline_sae.sh   # client connects via WPA3-SAE   (baseline)
 sudo ./04_downgrade.sh      # deauth -> roaming -> WPA2       (downgrade)
 sudo ./05_pmf_contrast.sh   # same against a SAE+PMF client   (defense)
 sudo ./06_analyze.sh        # analyze RSNE/AKM + handshakes
+sudo ./07_mitm.sh           # MITM on WPA2: attacker reads client traffic (impact)
+sudo ./07b_mitm_teardown.sh # remove only the MITM data plane
 sudo ./99_teardown.sh       # tear everything down
 ```
 
 Note: the output directory may not preserve the executable bit — run
 `chmod +x *.sh` once after downloading.
+
+**Stage 7 (MITM) ordering:** stage 7 needs the client to be **on WPA2 at the
+rogue**, i.e. run it directly after `04_downgrade.sh` (before `05`, which
+re-hardens the client back to SAE). Typical impact run:
+```bash
+sudo ./03_baseline_sae.sh
+sudo ./04_downgrade.sh      # client is now on WPA2 at the rogue
+sudo ./07_mitm.sh           # attacker inline -> reads plaintext
+sudo ./07b_mitm_teardown.sh # remove MITM data plane before continuing
+```
+Extra dependency: `dnsmasq` (`sudo apt install dnsmasq`); `python3` ships with
+Ubuntu Server. Everything stays inside namespaces/veth — no real internet.
 
 For recording, it helps to pause briefly between stages and show
 `06_analyze.sh` alongside Wireshark on `/tmp/wpa3demo/*.pcapng`.
@@ -93,6 +108,11 @@ For recording, it helps to pause briefly between stages and show
 - **Downgrade proof:** same client MAC in the association request — before AKM **8**
   (SAE, channel 1), after AKM **2** (PSK, channel 6); auth algorithm 3 (SAE) -> 0 (Open).
 - **PMF protection:** in stage 5 the client stays connected despite the deauth.
+- **MITM impact (stage 7):** the capture taken *on the rogue* (`/tmp/wpa3demo/mitm_rogue.pcapng`)
+  contains the client's HTTP request/response in plaintext (the demo token is
+  readable). Teaching point: on WPA2 at the evil twin the attacker is inline;
+  HTTPS would leak only metadata, which is why transport encryption is the
+  second line of defense after the Wi-Fi layer.
 
 ---
 
